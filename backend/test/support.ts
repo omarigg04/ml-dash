@@ -66,10 +66,11 @@ export const ml = {
     access: new Map<string, number>(),                       // access_token -> uid
     refresh: new Map<string, { uid: number; used: boolean }>(),
     omitUserIdOnRefresh: false,
+    wrongClient: false, // simula un .env con el APP_ID de otra app
     onRefresh: null as null | (() => void), // gancho: simula a otra instancia rotando el token durante el refresh
     delayMs: 0,
     seq: 0,
-    reset() { this.calls = []; this.access.clear(); this.refresh.clear(); this.omitUserIdOnRefresh = false; this.onRefresh = null; this.delayMs = 0; this.seq = 0; },
+    reset() { this.calls = []; this.access.clear(); this.refresh.clear(); this.omitUserIdOnRefresh = false; this.onRefresh = null; this.wrongClient = false; this.delayMs = 0; this.seq = 0; },
     register(uid: number, access: string, refresh: string) { this.access.set(access, uid); this.refresh.set(refresh, { uid, used: false }); },
     callsFor(uid: number) { return this.calls.filter(c => c.uid === uid); },
     refreshCalls() { return this.calls.filter(c => c.url === '/oauth/token'); },
@@ -111,6 +112,7 @@ axios.defaults.adapter = async (config: any) => {
         const form = new URLSearchParams(String(config.data));
         if (form.get('grant_type') === 'refresh_token') {
             if (ml.onRefresh) { const f = ml.onRefresh; ml.onRefresh = null; f(); }
+            if (ml.wrongClient) throw fail(config, 400, { message: 'the client_id does not match the original', error: 'invalid_grant', status: 400, cause: [] });
             const r = ml.refresh.get(form.get('refresh_token') || '');
             if (!r || r.used) throw fail(config, 400, { error: 'invalid_grant' });
             r.used = true;
@@ -139,9 +141,13 @@ axios.defaults.adapter = async (config: any) => {
         return ok({ results: itemsOf(uid).map(i => i.id), paging: { total: 3, offset: 0, limit: 100 } });
     }
     if (p === '/items' && u.searchParams.get('ids')) {
-        const ids = u.searchParams.get('ids')!.split(',');
-        const all = itemsOf(uid);
-        return ok(ids.map(id => { const f = all.find(i => i.id === id); return f ? { code: 200, body: f } : { code: 404, body: {} }; }));
+        // ML retiró el multiget: responde así a todos los lotes (visto en producción, dic 2026)
+        throw fail(config, 403, { message: 'Resource deprecated - client no longer allowed to consume this resource', error: 'ResourceDeprecated', status: 403 });
+    }
+    if ((m = /^\/items\/(MLM\d+)$/.exec(p)) && method === 'GET') {
+        const f = itemsOf(uid).find(i => i.id === m![1]);
+        if (!f) throw fail(config, 404, { message: 'item not found' });
+        return ok(f);
     }
     if (/^\/items\/(MLM\d+)\/visits\/time_window$/.test(p)) {
         return ok({ results: [{ date: `${today()}T00:00:00Z`, total: uid === A ? 7 : 9 }] });

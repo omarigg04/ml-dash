@@ -95,6 +95,27 @@ test('refresh revocado: solo se borran las claves de esa cuenta', async () => {
     assert.equal(await context.runWithAccount(B, () => mlAuth.getToken()), `AT-${B}-0`);
 });
 
+test('APP_ID de otra app: el refresh falla pero el token NO se borra', async () => {
+    const t = putToken(key(A), A, { created_at: OLD });
+    ml.wrongClient = true;
+    const { mlAuth, context } = freshApp();
+    await assert.rejects(() => context.runWithAccount(A, () => mlAuth.getToken()), /APP_ID/);
+    assert.equal(kv.get(key(A)).refresh_token, t.refresh_token);
+    assert.ok(!kv.writes().some(w => w.cmd === 'DEL'));
+});
+
+test('en local con el KV compartido no se renueva ni se borra el token vencido', async () => {
+    const t = putToken(key(A), A, { created_at: OLD });
+    const { mlAuth, context } = freshApp();
+    delete process.env['VERCEL'];
+    try {
+        await assert.rejects(() => context.runWithAccount(A, () => mlAuth.getToken()), /en local no se renueva/);
+    } finally { process.env['VERCEL'] = '1'; }
+    assert.equal(ml.refreshCalls().length, 0);
+    assert.equal(kv.get(key(A)).refresh_token, t.refresh_token);
+    assert.ok(!kv.writes().some(w => w.cmd === 'DEL'));
+});
+
 test('refresh sin user_id en la respuesta de ML conserva el user_id existente', async () => {
     putToken(key(B), B, { created_at: OLD });
     ml.omitUserIdOnRefresh = true;

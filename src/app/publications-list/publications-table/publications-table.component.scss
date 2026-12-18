@@ -212,3 +212,11 @@ tr:hover .row-menu, .row-menu:focus-visible, .row-menu[aria-expanded="true"] { o
 
 /* Pie del modo compacto: enlace a la lista completa */
 .compact-foot .view-all { font-weight: 500; color: hsl(var(--primary)); text-decoration: none; &:hover { text-decoration: underline; } }
+
+.missing-note {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 8px 12px; padding: 8px 12px; font-size: 13px;
+  border-radius: var(--radius-md); background: hsl(var(--muted)); color: hsl(var(--foreground));
+  mat-icon { font-size: 18px; width: 18px; height: 18px; flex: none; }
+  span { flex: 1; min-width: 180px; }
+}

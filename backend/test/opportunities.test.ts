@@ -1,5 +1,5 @@
 import { A, B, kv, ml, freshApp, resetAll, seedBoth, withServer, sessionCookie } from './support';
-import axios from 'axios';
+import axios, { AxiosError } from 'axios';
 import * as fs from 'fs';
 import * as path from 'path';
 import { test, beforeEach } from 'node:test';
@@ -50,8 +50,8 @@ axios.defaults.adapter = async (config: any) => {
             return ok({ results: Array.from({ length: last }, (_, i) => ({ date: `${addDays(t, -i)}T00:00:00Z`, total: VPD[m![1].slice(-1)] })) });
         }
         if (p === '/items' && u.searchParams.get('ids')) {
-            ml.calls.push({ method: 'GET', url: p, token: bearer, uid });
-            return ok(u.searchParams.get('ids')!.split(',').map(id => ({ code: 200, body: fullItem(id) })));
+            // ML retiró el multiget (403 ResourceDeprecated en todos los lotes, dic 2026)
+            throw new AxiosError('status 403', 'ERR_BAD_REQUEST', config, null, { data: { error: 'ResourceDeprecated', status: 403 }, status: 403, statusText: '403', headers: {}, config } as any);
         }
         if (p === '/orders/search') {
             ml.calls.push({ method: 'GET', url: p, token: bearer, uid });

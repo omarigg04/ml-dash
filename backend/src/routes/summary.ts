@@ -116,6 +116,20 @@ export async function mlGet<T>(ctx: Ctx, url: string, params?: Record<string, an
     }
 }
 
+/**
+ * Detalle de una publicación con /items/{id}. ML retiró el multiget /items?ids= (403 ResourceDeprecated, dic 2026).
+ * Devuelve null si ML no la entrega (404 u otro error): una sola publicación nunca tira la consulta. 401 sí lanza.
+ */
+export async function mlItem(ctx: Ctx, id: string): Promise<any | null> {
+    try {
+        return await mlGet<any>(ctx, `https://api.mercadolibre.com/items/${encodeURIComponent(id)}`);
+    } catch (error: any) {
+        if (error?.response?.status === 401) throw error;
+        if (error?.response?.status !== 404) console.warn(`⚠️ /items/${id}: ${error?.response?.status ?? error?.message}`);
+        return null;
+    }
+}
+
 // ---------- Caché de envíos (memoria del proceso) ----------
 interface ShipInfo { cost: number; status: string; substatus: string | null; }
 const shipCache = new Map<string, { v: ShipInfo; exp: number }>();

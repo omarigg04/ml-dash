@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { mlAuth } from '../auth/oauth';
 import { currentUid, NoAccountContextError } from '../auth/context';
 import { ITEM_ID_RE, safeError } from '../security';
-import { BadRequest, Ctx, DAY_MS, mlGet, parseDay, dayStr, runPool } from './summary';
+import { BadRequest, Ctx, DAY_MS, mlGet, mlItem, parseDay, dayStr, runPool } from './summary';
 
 const router = Router();
 
@@ -26,7 +26,7 @@ export const MAX_WINDOW_DAYS = 150;        // ML rechaza `last` > 150 días
 export const MAX_ITEMS = 250;              // tope de publicaciones a las que se consultan visitas
 const TIME_BUDGET_MS = 8000;
 const VISITS_CONCURRENCY = 10;
-const DETAIL_BATCH = 20;
+const DETAIL_CONCURRENCY = 20;
 const VISITS_TTL_MS = 10 * 60_000;
 const RESPONSE_TTL_MS = 30_000;
 
@@ -62,7 +62,7 @@ export interface AnalyticsItem {
     visits: number | null; visits30: number | null;
 }
 
-/** Pasos 1-3 de GET /items, reutilizables (Oportunidades): ids activas + pedidas, detalle en multiget y visitas por publicación. */
+/** Pasos 1-3 de GET /items, reutilizables (Oportunidades): ids activas + pedidas, detalle por publicación y visitas por publicación. */
 export async function loadItemsWithVisits(
     ctx: Ctx, sellerId: number, rawIds: string[], last: number, dFrom: string, dTo: string, last30From: string, today: string
 ): Promise<{ items: AnalyticsItem[]; truncated: boolean }> {
@@ -76,20 +76,16 @@ export async function loadItemsWithVisits(
     const idList = [...ids].slice(0, MAX_ITEMS);
     const truncated = ids.size > MAX_ITEMS;
 
-    // 2) Detalle (multiget de 20)
-    const batches: string[][] = [];
-    for (let i = 0; i < idList.length; i += DETAIL_BATCH) batches.push(idList.slice(i, i + DETAIL_BATCH));
+    // 2) Detalle de cada publicación (ML retiró el multiget; ver mlItem)
     const items: AnalyticsItem[] = [];
-    await runPool(batches, 4, async batch => {
-        const rows: any[] = await mlGet(ctx, `${ML_API}/items`, { ids: batch.join(',') });
-        rows.filter(r => r.code === 200).forEach(r => {
-            const b = r.body;
-            items.push({
-                id: b.id, title: b.title, price: b.price, available_quantity: b.available_quantity,
-                sold_quantity: b.sold_quantity || 0, status: b.status, listing_type_id: b.listing_type_id,
-                permalink: b.permalink, date_created: b.date_created || null, free_shipping: !!b.shipping?.free_shipping,
-                visits: null, visits30: null
-            });
+    await runPool(idList, DETAIL_CONCURRENCY, async id => {
+        const b = await mlItem(ctx, id);
+        if (!b) return;
+        items.push({
+            id: b.id, title: b.title, price: b.price, available_quantity: b.available_quantity,
+            sold_quantity: b.sold_quantity || 0, status: b.status, listing_type_id: b.listing_type_id,
+            permalink: b.permalink, date_created: b.date_created || null, free_shipping: !!b.shipping?.free_shipping,
+            visits: null, visits30: null
         });
     }, ctx.deadline);
 
