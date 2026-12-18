@@ -3,7 +3,7 @@ import axios from 'axios';
 import { mlAuth } from '../auth/oauth';
 import { currentUid, NoAccountContextError } from '../auth/context';
 import { ITEM_ID_RE, safeError } from '../security';
-import { BadRequest, Ctx, DAY_MS, dayStr, fetchOrders, mlGet, startOfDayUtc } from './summary';
+import { BadRequest, Ctx, DAY_MS, dayStr, fetchOrders, mlGet, mlItem, startOfDayUtc } from './summary';
 import { AnalyticsItem, itemDaily, loadItemsWithVisits, sumRange, todayInTz } from './analytics';
 import { AiError, AiUsage, BULK_TITLES_MODEL, aiKeyConfigured, callStructured } from '../ai/provider';
 import { StoreUnavailableError, storeCount, storeDecr, storeGet, storeIncr, storeSet } from '../ai/kvstore';
@@ -337,8 +337,8 @@ router.post('/ideas', async (req: Request, res: Response) => {
 
         // Detalle (atributos y variantes existentes) de los más vendidos: solo se conservan los que son de esta cuenta
         const details = new Map<string, any>();
-        const rows: any[] = await mlGet(ctx, `${ML_API}/items`, { ids: top.map(t => t.id).join(',') });
-        rows.filter(r => r.code === 200 && String(r.body?.seller_id) === uid).forEach(r => details.set(r.body.id, r.body));
+        const bodies = await Promise.all(top.map(t => mlItem(ctx, t.id)));
+        bodies.filter(b => b && String(b.seller_id) === uid).forEach(b => details.set(b.id, b));
         const visitsOf = new Map(store.items.map(i => [i.id, i.visits]));
         const sources: IdeaSource[] = top.filter(t => details.has(t.id)).map(t => {
             const d = details.get(t.id);

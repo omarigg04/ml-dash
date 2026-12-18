@@ -45,6 +45,8 @@ export class PublicationsTableComponent implements OnInit, OnChanges, OnDestroy 
   rows: Publication[] = [];
   isLoading = false;
   loadError = false;
+  /** Publicaciones que ML no entregó en la última carga (se omiten de la tabla) */
+  missingCount = 0;
   isLoadingVisits = false;
   total = 0;
 
@@ -164,11 +166,12 @@ export class PublicationsTableComponent implements OnInit, OnChanges, OnDestroy 
       if (this.maxStock != null) params = params.set('max_stock', String(this.maxStock));
       if (this.noSales) params = params.set('no_sales', '1');
     }
-    this.http.get<{ items: Publication[]; paging: PagingInfo }>(`${environment.apiUrl}/items`, { params }).subscribe({
+    this.http.get<{ items: Publication[]; paging: PagingInfo; missing?: number }>(`${environment.apiUrl}/items`, { params }).subscribe({
       next: res => {
         if (seq !== this.reqSeq) return;
         this.rows = res.items.map(i => ({ ...i, visits: undefined }));
         this.total = res.paging.total;
+        this.missingCount = res.missing || 0;
         this.isLoading = false;
         this.loaded.emit({ total: this.total, filtered: this.hasServerFilters });
         this.loadVisits(seq);
@@ -177,6 +180,7 @@ export class PublicationsTableComponent implements OnInit, OnChanges, OnDestroy 
         if (seq !== this.reqSeq) return;
         console.error('Error loading publications:', err);
         this.rows = [];
+        this.missingCount = 0;
         this.isLoading = false;
         this.loadError = true;
       }

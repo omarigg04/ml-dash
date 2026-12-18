@@ -282,6 +282,12 @@ export class MercadoLibreAuth {
             throw new Error('No refresh token available');
         }
 
+        // Fuera de Vercel con el KV compartido: no se renueva. Un .env local con otra app de ML hace que el refresh
+        // falle y, antes de esto, borraba la sesión de producción. Se renueva solo en producción.
+        if (process.env['KV_REST_API_URL'] && !process.env['VERCEL']) {
+            throw new Error('El token venció y en local no se renueva para no tocar la sesión de producción. Abre la app en producción para renovarlo.');
+        }
+
         try {
             const response = await axios.post('https://api.mercadolibre.com/oauth/token', new URLSearchParams({
                 grant_type: 'refresh_token',
@@ -307,6 +313,11 @@ export class MercadoLibreAuth {
             return refreshed;
         } catch (error: any) {
             console.error('Error refreshing token:', error.response?.data || error.message);
+            // client_id equivocado = error de configuración, no sesión vencida: el token sigue sirviendo, no se borra
+            const mlMsg = String(error.response?.data?.message || error.response?.data?.error_description || '');
+            if (error.response?.data?.error === 'invalid_grant' && /client_id/i.test(mlMsg)) {
+                throw new Error('No se pudo renovar el token: el APP_ID no corresponde a la app que lo emitió.');
+            }
             if (error.response?.data?.error === 'invalid_grant') {
                 // Another instance may have rotated the token (new login or a
                 // concurrent refresh): use the stored one instead of wiping it

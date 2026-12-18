@@ -3,6 +3,7 @@ import axios from 'axios';
 import { mlAuth } from '../auth/oauth';
 import { currentUid } from '../auth/context';
 import { ITEM_ID_RE, CATEGORY_ID_RE, safeError } from '../security';
+import { fetchItems } from '../ml-items';
 import { filterTitles, titleLockReason } from '../ai/rules';
 
 const router = Router();
@@ -576,50 +577,27 @@ router.get('/', async (req: Request, res: Response) => {
             });
         }
 
-        // Step 4: Fetch detailed info for items (ML allows up to 20 at once)
-        // If more than 20, split into batches
-        const batchSize = 20;
-        const batches = [];
+        // Step 4: Detalle de cada publicación (ML retiró el multiget; ver fetchItems)
+        const { items: bodies, missing: missingIds } = await fetchItems(itemIds, token);
+        const allItems: any[] = bodies.map((body: any) => ({
+            id: body.id,
+            title: body.title,
+            price: body.price,
+            available_quantity: body.available_quantity,
+            sold_quantity: body.sold_quantity || 0,
+            status: body.status,
+            thumbnail: body.thumbnail || body.pictures?.[0]?.url || null,
+            listing_type_id: body.listing_type_id,
+            condition: body.condition,
+            permalink: body.permalink,
+            date_created: body.date_created,
+            last_updated: body.last_updated,
+            // Include full data for duplicate feature
+            fullData: body
+        }));
 
-        for (let i = 0; i < itemIds.length; i += batchSize) {
-            const batchIds = itemIds.slice(i, i + batchSize);
-            batches.push(batchIds);
-        }
-
-        // Detalles en paralelo acotado (4 lotes de 20 a la vez) para no pasar el límite de 10s de Vercel
-        const batchResults: any[][] = new Array(batches.length);
-        let nextBatch = 0;
-        const detailWorker = async () => {
-            for (let i = nextBatch++; i < batches.length; i = nextBatch++) {
-                const detailsResponse = await axios.get(
-                    `https://api.mercadolibre.com/items?ids=${batches[i].join(',')}`,
-                    { headers: { Authorization: `Bearer ${token}` } }
-                );
-                batchResults[i] = detailsResponse.data
-                    .filter((item: any) => item.code === 200) // Only successful responses
-                    .map((item: any) => ({
-                        id: item.body.id,
-                        title: item.body.title,
-                        price: item.body.price,
-                        available_quantity: item.body.available_quantity,
-                        sold_quantity: item.body.sold_quantity || 0,
-                        status: item.body.status,
-                        thumbnail: item.body.thumbnail || item.body.pictures?.[0]?.url || null,
-                        listing_type_id: item.body.listing_type_id,
-                        condition: item.body.condition,
-                        permalink: item.body.permalink,
-                        date_created: item.body.date_created,
-                        last_updated: item.body.last_updated,
-                        // Include full data for duplicate feature
-                        fullData: item.body
-                    }));
-            }
-        };
-        await Promise.all(Array.from({ length: Math.min(4, batches.length) }, detailWorker));
-        const allItems: any[] = batchResults.flat();
-
-        // Save to cache (only when fetching all items for sorting/searching)
-        if (fullMode) {
+        // Save to cache (only when fetching all items for sorting/searching). Incompleta no se guarda.
+        if (fullMode && missingIds.length === 0) {
             saveToCache(sellerId, allItems, status, listingType);
         }
 
@@ -695,6 +673,7 @@ router.get('/', async (req: Request, res: Response) => {
         res.json({
             items: paginatedItems,
             paging: adjustedPaging,
+            missing: missingIds.length,
             filters: {
                 status: status || null,
                 listing_type: listingType || null,

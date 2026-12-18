@@ -4,6 +4,7 @@ import axios from 'axios';
 import FormData from 'form-data';
 import { mlAuth } from '../auth/oauth';
 import { bindToCurrentAccount } from '../auth/context';
+import { fetchItems } from '../ml-items';
 
 const router = Router();
 
@@ -305,26 +306,8 @@ router.get('/catalog', async (req: Request, res: Response) => {
 
         console.log(`  ✅ Fetched all ${allItemIds.length} item IDs`);
 
-        // Step 3: Fetch item details in batches of 20 (ML API limit for /items?ids=)
-        const detailBatchSize = 20;
-        const allItemsData: any[] = [];
-
-        for (let i = 0; i < allItemIds.length; i += detailBatchSize) {
-            const batchIds = allItemIds.slice(i, i + detailBatchSize);
-
-            const detailsResponse = await axios.get(
-                `https://api.mercadolibre.com/items?ids=${batchIds.join(',')}`,
-                { headers: { Authorization: `Bearer ${token}` } }
-            );
-
-            const successfulItems = detailsResponse.data
-                .filter((item: any) => item.code === 200)
-                .map((item: any) => item.body);
-
-            allItemsData.push(...successfulItems);
-
-            console.log(`  - Fetched details batch ${Math.floor(i / detailBatchSize) + 1}: ${successfulItems.length} items (${allItemsData.length}/${allItemIds.length})`);
-        }
+        // Step 3: Detalle de cada publicación (ML retiró el multiget; ver fetchItems)
+        const { items: allItemsData } = await fetchItems(allItemIds, token);
 
         console.log(`  ✅ Fetched details for ${allItemsData.length} items`);
 

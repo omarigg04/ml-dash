@@ -63,6 +63,13 @@
     <button type="button" class="ds-btn primary" (click)="reload()">Reintentar</button>
   </div>
 
+  <!-- Aviso: ML no entregó algunas publicaciones -->
+  <div *ngIf="!isLoading && !loadError && missingCount > 0" class="missing-note" role="status">
+    <mat-icon aria-hidden="true">info</mat-icon>
+    <span>{{ missingCount === 1 ? '1 publicación no se pudo cargar' : missingCount + ' publicaciones no se pudieron cargar' }} desde Mercado Libre.</span>
+    <button type="button" class="ds-btn" (click)="reload()">Reintentar</button>
+  </div>
+
   <!-- Vacío -->
   <div *ngIf="!isLoading && !loadError && visibleRows.length === 0" class="ds-state">
     <mat-icon aria-hidden="true">{{ hasAnyFilter ? 'search_off' : 'inventory_2' }}</mat-icon>
